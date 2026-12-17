@@ -5,7 +5,14 @@ Bandeja de WhatsApp de AG Constructora con agentes de IA que atienden a interesa
 Fork de la app de 2020Home, sin Shopify, carritos abandonados ni avisos de entrega. Ver `PRODUCT.md` y `DESIGN.md`.
 
 ## Stack
-Next.js 16 · Prisma 7 (adaptador `pg`) · Auth.js · Postgres + Storage del Supabase self-hosted de AG (Coolify) · Vercel (crons en `vercel.json`).
+Next.js 16 · Prisma 7 (adaptador `pg`) · Auth.js · Postgres + Storage del Supabase self-hosted de AG (Coolify) · Vercel (cuenta Hobby de AG: crons diarios en `vercel.json`).
+
+## Crons frecuentes
+Vercel Hobby solo permite crons diarios. Los que corren seguido van en el crontab del VPS de AG (2.25.120.171, `/etc/cron.d/whatsagent`) y llaman la app con `Authorization: Bearer $CRON_SECRET`:
+- `/api/cron/broadcasts` cada minuto (motor de difusiones)
+- `/api/cron/close-presence` cada 5 minutos
+
+Los diarios (`cleanup-docs`, `whatsapp-tokens`) siguen en `vercel.json`.
 
 ## Dónde se edita cada cosa
 - Plantillas e instrucciones por defecto de los agentes: `src/lib/ai-agent-types.ts`
