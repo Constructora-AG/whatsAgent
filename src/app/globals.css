@@ -1,0 +1,291 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-brand), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 8px);
+  --radius-2xl: calc(var(--radius) + 12px);
+  --radius-3xl: calc(var(--radius) + 16px);
+  --radius-4xl: calc(var(--radius) + 20px);
+  /* AG Constructora: la escala "emerald" heredada pasa a ser el oliva de marca (#6F7508 = 500,
+     sacado del lima del logo #CAD30E = 400) y los grises (gray/zinc/slate/neutral) son grafito. */
+  --color-emerald-50: #F7F8E6;
+  --color-emerald-100: #EFF2C4;
+  --color-emerald-200: #E2E79A;
+  --color-emerald-300: #D3DB5C;
+  --color-emerald-400: #CAD30E;
+  --color-emerald-500: #6F7508;
+  --color-emerald-600: #5C6106;
+  --color-emerald-700: #4A4E05;
+  --color-emerald-800: #3A3D0A;
+  --color-emerald-900: #1C1F1D;
+  --color-emerald-950: #121412;
+  --color-teal-50: #F7F8E6;
+  --color-teal-100: #EFF2C4;
+  --color-teal-500: #6F7508;
+  --color-teal-600: #5C6106;
+  --color-teal-700: #4A4E05;
+  --color-gray-50: #F6F6F3;
+  --color-gray-100: #EEEEEA;
+  --color-gray-200: #DFE0DA;
+  --color-gray-300: #C8CAC2;
+  --color-gray-400: #8F938B;
+  --color-gray-500: #5E625B;
+  --color-gray-600: #4A4E48;
+  --color-gray-700: #373A35;
+  --color-gray-800: #282B27;
+  --color-gray-900: #1C1F1D;
+  --color-gray-950: #121412;
+  --color-zinc-50: #F6F6F3;
+  --color-zinc-100: #EEEEEA;
+  --color-zinc-200: #DFE0DA;
+  --color-zinc-300: #C8CAC2;
+  --color-zinc-400: #8F938B;
+  --color-zinc-500: #5E625B;
+  --color-zinc-600: #4A4E48;
+  --color-zinc-700: #373A35;
+  --color-zinc-800: #282B27;
+  --color-zinc-900: #1C1F1D;
+  --color-zinc-950: #121412;
+  --color-slate-50: #F6F6F3;
+  --color-slate-100: #EEEEEA;
+  --color-slate-200: #DFE0DA;
+  --color-slate-300: #C8CAC2;
+  --color-slate-400: #8F938B;
+  --color-slate-500: #5E625B;
+  --color-slate-600: #4A4E48;
+  --color-slate-700: #373A35;
+  --color-slate-800: #282B27;
+  --color-slate-900: #1C1F1D;
+  --color-slate-950: #121412;
+  --color-neutral-50: #F6F6F3;
+  --color-neutral-100: #EEEEEA;
+  --color-neutral-200: #DFE0DA;
+  --color-neutral-300: #C8CAC2;
+  --color-neutral-400: #8F938B;
+  --color-neutral-500: #5E625B;
+  --color-neutral-600: #4A4E48;
+  --color-neutral-700: #373A35;
+  --color-neutral-800: #282B27;
+  --color-neutral-900: #1C1F1D;
+  --color-neutral-950: #121412;
+  --color-brand: #6F7508;
+  --color-brand-dark: #5C6106;
+  --color-brand-tint: #EFF2C4;
+  --color-navy: #1C1F1D;
+  --color-warning: #F59E0B;
+  --color-warning-light: #FFFBEB;
+  --color-info: #3B82F6;
+  --color-info-light: #EFF6FF;
+  --color-pink: #EC4899;
+  --color-pink-light: #FDF2F8;
+  --color-purple: #8B5CF6;
+  --color-purple-light: #F5F3FF;
+  --color-danger: #EF4444;
+  --color-danger-light: #FEF2F2;
+}
+
+:root {
+  --radius: 0.75rem;
+  --background: #F6F6F3;
+  --foreground: #1C1F1D;
+  --card: #FFFFFF;
+  --card-foreground: #1C1F1D;
+  --popover: #FFFFFF;
+  --popover-foreground: #1C1F1D;
+  --primary: #6F7508;
+  --primary-foreground: #FFFFFF;
+  --secondary: #EFF2C4;
+  --secondary-foreground: #1C1F1D;
+  --muted: #EEEEEA;
+  --muted-foreground: #5E625B;
+  --accent: #F7F8E6;
+  --accent-foreground: #1C1F1D;
+  --destructive: #DC2626;
+  --border: #DFE0DA;
+  --input: #C8CAC2;
+  --ring: #6F7508;
+  --chart-1: #6F7508;
+  --chart-2: #1C1F1D;
+  --chart-3: #D3DB5C;
+  --chart-4: #F59E0B;
+  --chart-5: #16A34A;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #1C1F1D;
+  --sidebar-primary: #5C6106;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #EFF2C4;
+  --sidebar-accent-foreground: #1C1F1D;
+  --sidebar-border: #DFE0DA;
+  --sidebar-ring: #6F7508;
+}
+
+.dark {
+  --background: #121412;
+  --foreground: #EEEEEA;
+  --card: #1C1F1D;
+  --card-foreground: #EEEEEA;
+  --popover: #1C1F1D;
+  --popover-foreground: #EEEEEA;
+  --primary: #CAD30E;
+  --primary-foreground: #121412;
+  --secondary: #282B27;
+  --secondary-foreground: #EEEEEA;
+  --muted: #282B27;
+  --muted-foreground: #A9BAD6;
+  --accent: #282B27;
+  --accent-foreground: #EEEEEA;
+  --destructive: #EF4444;
+  --border: #282B27;
+  --input: #373A35;
+  --ring: #CAD30E;
+  --chart-1: #CAD30E;
+  --chart-2: #E2E79A;
+  --chart-3: #6F7508;
+  --chart-4: #F59E0B;
+  --chart-5: #22C55E;
+  --sidebar: #121412;
+  --sidebar-foreground: #C8CAC2;
+  --sidebar-primary: #D3DB5C;
+  --sidebar-primary-foreground: #121412;
+  --sidebar-accent: #1C1F1D;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: #282B27;
+  --sidebar-ring: #CAD30E;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html, body {
+    @apply bg-background text-foreground;
+    overflow-x: hidden;
+  }
+  body {
+    font-family: var(--font-brand), ui-sans-serif, system-ui, sans-serif;
+    caret-color: #6F7508;
+    accent-color: #6F7508;
+  }
+  ::selection {
+    background: #E2E79A;
+    color: #1C1F1D;
+  }
+  table, [data-tabular] {
+    font-variant-numeric: tabular-nums;
+  }
+  * {
+    scrollbar-color: #C8CAC2 transparent;
+  }
+}
+
+/* Landing "How it works" — horizontal pin is desktop-only.
+   On tablet/mobile (<1024px) stack panels vertically so iOS Safari's
+   dynamic viewport doesn't break the sticky pin. */
+@media (max-width: 1023.98px) {
+  .how-section {
+    height: auto !important;
+  }
+  .how-sticky {
+    position: static !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .how-track {
+    display: flex;
+    flex-direction: column;
+    transform: none !important;
+  }
+  .how-panel {
+    width: 100% !important;
+    padding: 80px 0;
+  }
+}
+
+/* Pause landing animations when the user prefers reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .mq-left, .mq-right {
+    animation: none !important;
+  }
+}
+
+/* Prevent iOS Safari from zooming in when focusing inputs with font-size <16px.
+   shadcn/ui defaults to text-sm (14px) on Input/Textarea/Select which triggers the zoom.
+   We only override on small screens so desktop keeps its denser typography. */
+@media (max-width: 767.98px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* ===== Acceso: la casa se levanta y las conversaciones llegan ===== */
+@keyframes casa-sube {
+  from { transform: translateY(64px); }
+  to { transform: none; }
+}
+@keyframes aviso-entra {
+  from { opacity: 0; transform: translateY(-14px) scale(0.98); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes aviso-texto {
+  from { opacity: 0; filter: blur(4px); }
+  to { opacity: 1; filter: none; }
+}
+@keyframes check-dibuja {
+  from { stroke-dashoffset: 12; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes escribe {
+  0%, 60%, 100% { opacity: 0.35; transform: none; }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+.escribe { animation: escribe 1.2s ease-in-out infinite; }
+.casa-sube { animation: casa-sube 1100ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.casa-sube-tarde { animation-delay: 90ms; }
+.aviso-entra { animation: aviso-entra 650ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.aviso-texto { animation: aviso-texto 450ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.check-dibuja { stroke-dasharray: 12; animation: check-dibuja 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.auth-campo ::selection { background: #FFFFFF; color: #5C6106; }
+.auth-campo form ::selection, .auth-campo h1::selection { background: #E2E79A; color: #1C1F1D; }
+@media (prefers-reduced-motion: reduce) {
+  .casa-sube, .aviso-entra, .aviso-texto, .check-dibuja, .escribe { animation: none; }
+}

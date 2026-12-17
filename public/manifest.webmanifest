@@ -1,0 +1,23 @@
+{
+  "name": "AG Constructora · Agentes IA de WhatsApp",
+  "short_name": "AG Constructora",
+  "description": "Bandeja de WhatsApp de AG Constructora con agentes IA.",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#6F7508",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/cleanup-docs",
+      "schedule": "0 */6 * * *"
+    },
+    {
+      "path": "/api/cron/whatsapp-tokens",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/close-presence",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/broadcasts",
+      "schedule": "* * * * *"
+    }
+  ]
+}

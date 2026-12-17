@@ -1,0 +1,973 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+}
+
+// Enums
+enum Role {
+  SUPER_ADMIN
+  COMPANY_ADMIN
+  SUPERVISOR
+  AGENT
+}
+
+enum Plan {
+  STARTER
+  PRO
+  SCALE
+}
+
+enum CompanyStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum ChannelType {
+  WHATSAPP
+  INSTAGRAM
+  MESSENGER
+  TELEGRAM
+  WEB_CHAT
+}
+
+enum ChannelStatus {
+  CONNECTED
+  DISCONNECTED
+  COMING_SOON
+}
+
+enum ConversationStatus {
+  OPEN
+  RESOLVED
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum AutomationPriority {
+  CHATBOT_FIRST
+  AI_FIRST
+}
+
+enum UserStatus {
+  ONLINE
+  BUSY
+  OFFLINE
+}
+
+enum AssignmentStrategy {
+  LEAST_BUSY
+  ROUND_ROBIN
+  SPECIFIC_AGENT
+  MANUAL_ONLY
+}
+
+enum CreditTransactionType {
+  RECHARGE
+  AI_USAGE
+  MANUAL_ADJUST
+  REFUND
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  TRIAL
+}
+
+enum BillingAttemptStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  ERROR
+  VOIDED
+}
+
+// Models
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  passwordHash  String?
+  role          Role      @default(COMPANY_ADMIN)
+  active        Boolean   @default(true)
+  status        UserStatus @default(OFFLINE)
+  lastSeenAt    DateTime?
+  companyId     String?
+  company       Company?  @relation(fields: [companyId], references: [id])
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  assignedConversations Conversation[] @relation("ConversationAgents")
+  sentMessages          Message[]
+  broadcasts            Broadcast[]
+  assignedDeals         Deal[]        @relation("DealAssignee")
+  createdQuotes         Quote[]       @relation("QuoteCreator")
+  createdQuickReplies   QuickReply[]  @relation("QuickReplyCreator")
+  presenceSessions      UserPresenceSession[]
+}
+
+// Tracks connected (online) intervals per user so analytics can report total
+// connection time. A session is opened/extended by a client heartbeat and
+// closed when heartbeats stop (by a cron or lazily when computing durations).
+model UserPresenceSession {
+  id              String    @id @default(cuid())
+  userId          String
+  companyId       String
+  startedAt       DateTime  @default(now())
+  lastHeartbeatAt DateTime  @default(now())
+  endedAt         DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, startedAt])
+  @@index([userId, endedAt])
+}
+
+model Company {
+  id        String        @id @default(cuid())
+  name      String
+  status    CompanyStatus @default(ACTIVE)
+  plan      Plan          @default(STARTER)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  openaiApiKey          String?
+  openaiApiKeyUpdatedAt DateTime?
+  anthropicApiKey          String?
+  anthropicApiKeyUpdatedAt DateTime?
+  geminiApiKey          String?
+  geminiApiKeyUpdatedAt DateTime?
+  deepseekApiKey          String?
+  deepseekApiKeyUpdatedAt DateTime?
+  creditBalance         Int           @default(0)
+
+  assignmentStrategy    AssignmentStrategy @default(LEAST_BUSY)
+  specificAgentId       String?
+  roundRobinLastUserId  String?
+  excludedAgentIds      String[]           @default([])
+
+  // Minutes a customer's last (inbound) message can wait before the
+  // conversation is considered "unattended" (desatendido) in analytics.
+  unattendedThresholdMinutes Int @default(20)
+
+  // Account-wide passive data capture: extract & file data even when a human
+  // (not the AI) is handling the conversation.
+  smartCaptureEnabled Boolean @default(false)
+
+  googleCalendarRefreshToken String?
+  googleCalendarEmail        String?
+  googleCalendarConnectedAt  DateTime?
+
+  // Alegra contact id (cached) so we reuse the same contact when invoicing.
+  alegraContactId String?
+
+  users              User[]
+  channels           Channel[]
+  contacts           Contact[]
+  conversations      Conversation[]
+  messages           Message[]
+  insights           ConversationInsight[]
+  tags               Tag[]
+  aiAgents           AiAgent[]
+  chatbots           Chatbot[]
+  capturedData       CapturedData[]
+  creditTransactions CreditTransaction[]
+  aiUsageLogs        AiUsageLog[]
+  paymentSources     PaymentSource[]
+  subscriptions      Subscription[]
+  webhookIntegrations   WebhookIntegration[]
+  contactLists       ContactList[]
+  broadcasts         Broadcast[]
+  apiKeys            ApiKey[]
+  pipelineStages     PipelineStage[]
+  deals              Deal[]
+  products           Product[]
+  productCategories  ProductCategory[]
+  quotes             Quote[]
+  quickReplies       QuickReply[]
+  automationFlows    AutomationFlow[]
+}
+
+/// Visual automation flow (lead router). graphJson holds the node-based graph
+/// authored on the canvas; the one-pass engine traverses it when a lead hits
+/// the flow's webhook trigger.
+model AutomationFlow {
+  id            String          @id @default(cuid())
+  companyId     String
+  name          String
+  status        String          @default("DRAFT") // DRAFT | PUBLISHED
+  graphJson     Json            @default("{}")
+  webhookSecret String          @default(cuid())
+  // Per cron-node last-run tracking: { [nodeId]: ISO timestamp }. Kept separate
+  // from graphJson (user-edited) so the dispatcher can update it independently.
+  cronStateJson Json?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  company Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  runs    AutomationRun[]
+
+  @@index([companyId])
+}
+
+/// One execution of an AutomationFlow — for observability ("why did this lead
+/// go to this agent?"). Records the payload and the path of nodes traversed.
+model AutomationRun {
+  id        String   @id @default(cuid())
+  flowId    String
+  companyId String
+  payload   Json
+  path      Json     @default("[]")
+  status    String // SUCCESS | NO_MATCH | ERROR
+  error     String?
+  createdAt DateTime @default(now())
+
+  flow AutomationFlow @relation(fields: [flowId], references: [id], onDelete: Cascade)
+
+  @@index([flowId, createdAt])
+}
+
+model QuickReply {
+  id          String   @id @default(cuid())
+  companyId   String
+  createdById String?
+  shortcut    String
+  content     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation("QuickReplyCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, shortcut])
+  @@index([companyId])
+}
+
+model Channel {
+  id          String        @id @default(cuid())
+  companyId   String
+  type        ChannelType
+  status      ChannelStatus @default(CONNECTED)
+  configJson  Json?         // WhatsApp credentials etc.
+  tokenExpiresAt DateTime?
+  tokenStatus    String?    // ACTIVE | WARNING | EXPIRED
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  automationPriority AutomationPriority @default(CHATBOT_FIRST)
+
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+  aiAgents    AiAgent[]     @relation("AiAgentChannels")
+  chatbots    Chatbot[]     @relation("ChatbotChannels")
+
+  @@index([companyId])
+}
+
+model Contact {
+  id             String       @id @default(cuid())
+  companyId      String
+  name           String?
+  email          String?
+  phone          String
+  companyName    String?
+  city           String?
+  country        String?
+  countryCode    String?
+  bio            String?
+  imageUrl       String?
+  originChannel  ChannelType?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+  tags          Tag[]
+  contactLists     ContactList[]    @relation("ContactListMembers")
+  broadcastLogs    BroadcastLog[]
+  deals            Deal[]
+  quotes           Quote[]
+
+  @@index([companyId])
+  @@index([companyId, phone])
+}
+
+model Conversation {
+  id              String             @id @default(cuid())
+  companyId       String
+  channelId       String
+  contactId       String
+
+  // assignedAgentId removed
+  status          ConversationStatus @default(OPEN)
+  isTest          Boolean            @default(false)
+  // Known data about the lead (source + form metadata) injected at dispatch so
+  // the AI agent doesn't re-ask what the lead already provided in a form/ad.
+  leadContextJson Json?
+  // Auto follow-up progress for this conversation: { step, anchor } where anchor
+  // is the customer's lastInboundAt the steps are counted from.
+  followupJson    Json?
+  // While smart capture is extracting, set to now+~15s so the UI shows the
+  // "Capturando datos" indicator (polled). Auto-expires.
+  smartCapturingUntil DateTime?
+  // Set when the AI agent receives a document that a human must review (only if
+  // the agent has documentAlertEnabled). Cleared when someone marks the docs as
+  // reviewed; a new inbound document re-sets it, re-raising the alert.
+  documentPendingAt DateTime?
+  // Coexistencia: última vez que el equipo contestó desde la app WhatsApp Business
+  // del celular. Mientras sea reciente, el agente de IA no responde en este chat.
+  phoneReplyAt    DateTime?
+  lastMessageAt   DateTime           @default(now())
+  lastInboundAt   DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  company         Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  channel         Channel            @relation(fields: [channelId], references: [id])
+  contact         Contact            @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  handledByAiAgentId String?
+  handledByAiAgent   AiAgent?           @relation(fields: [handledByAiAgentId], references: [id])
+
+  assignedAgents  User[]             @relation("ConversationAgents")
+  priority        Priority           @default(MEDIUM)
+
+  messages        Message[]
+  insights        ConversationInsight[]
+  tags            Tag[]
+  chatbotSessions ChatbotSession[]
+  capturedData    CapturedData[]
+  deals           Deal[]
+
+  @@index([companyId, status])
+  @@index([companyId, updatedAt])
+  // Inbound webhook resolves the open conversation by channel+contact on every message.
+  @@index([companyId, channelId, contactId, status])
+  // Followups cron scans conversations by AI agent + last inbound time.
+  @@index([handledByAiAgentId, lastInboundAt])
+}
+
+model Message {
+  id                String           @id @default(cuid())
+  companyId         String
+  conversationId    String
+  direction         MessageDirection
+  from              String
+  to                String
+  content           String
+  providerMessageId String?
+  status            String?          // delivery status from provider: sent, delivered, read, failed
+  errorCode         Int?             // provider error code when status = failed (e.g. Meta 131049)
+  errorMessage      String?          // provider error description when status = failed
+  timestamp         DateTime         @default(now())
+  createdAt         DateTime         @default(now())
+  senderId          String?
+  sender            User?            @relation(fields: [senderId], references: [id])
+
+  // Media / file support
+  mediaUrl          String?
+  mediaType         String?          // image, video, audio, document, sticker
+  mimeType          String?          // e.g. image/jpeg, application/pdf
+  fileName          String?
+  transcription     String?          // speech-to-text of an audio message (on demand)
+  // De dónde salió: null = la plataforma; 'phone' = la app WhatsApp Business del
+  // celular (coexistencia); 'history' = el volcado de historial al conectar.
+  origin            String?
+
+  company           Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  conversation      Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([providerMessageId, companyId])
+  @@index([companyId, createdAt])
+  @@index([conversationId])
+  // AI agent + smart capture load the latest messages of a conversation ordered by date.
+  @@index([conversationId, createdAt])
+}
+
+model ContactLead {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  message   String
+  createdAt DateTime @default(now())
+}
+
+model ConversationInsight {
+  id             String   @id @default(cuid())
+  companyId      String
+  conversationId String
+  toneScore      Int?     // 1-100
+  clarityScore   Int?     // 1-100
+  flagsJson      Json?
+  summary        String?
+  createdAt      DateTime @default(now())
+
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model Tag {
+  id            String   @id @default(cuid())
+  companyId     String
+  name          String
+  description   String?
+  color         String   @default("#E91E63") // default pink/magenta as in mockup
+  showInSidebar Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+  contacts      Contact[]
+
+  @@index([companyId])
+}
+
+model AiAgent {
+  id                 String    @id @default(cuid())
+  companyId          String
+  name               String
+  agentType          String    @default("CUSTOM") // SALES, RECRUITER, CUSTOMER_SERVICE, CUSTOM
+  systemPrompt       String    @db.Text
+  contextInfo        String?   @db.Text
+  active             Boolean   @default(true)
+  model              String    @default("gpt-4o-mini")
+  temperature        Float     @default(0.7)
+  // Seconds to wait for additional inbound messages before replying (debounce).
+  // 0 = reply immediately. Lets the agent group rapid, fragmented messages.
+  bufferSeconds      Int       @default(0)
+  transferKeywords   String[]  @default(["humano", "agente", "persona"])
+  dataCaptureEnabled Boolean   @default(true)
+  captureFields      Json?     // [{ key: "nombre", label: "Nombre", required: true }, ...]
+  calendarEnabled    Boolean   @default(false)
+  calendarId         String    @default("primary")
+  ecommerceEnabled   Boolean   @default(false)
+  crmEnabled         Boolean   @default(false)
+  // When true, this agent handles inbound leads that arrive from a Click-to-WhatsApp
+  // ad (Meta referral), overriding the channel's default agent for those chats.
+  handlesAdLeads     Boolean   @default(false)
+  // When true, conversations handled by this agent are flagged as "document
+  // pending review" in the inbox whenever the customer sends a document.
+  documentAlertEnabled Boolean @default(false)
+  // Automatic follow-ups when the customer goes silent:
+  // { enabled, steps: [{ delayMinutes, text?, templateName?, templateLang? }] }
+  followupJson       Json?
+  webhookConfigJson  Json?     // { url, secret?, headers? }
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  company            Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  channels           Channel[] @relation("AiAgentChannels")
+  conversations      Conversation[]
+
+  @@index([companyId])
+}
+
+model Chatbot {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  active    Boolean  @default(true)
+  flowJson  Json
+  priority  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  channels  Channel[] @relation("ChatbotChannels")
+  sessions  ChatbotSession[]
+
+  @@index([companyId])
+}
+
+model ChatbotSession {
+  id             String       @id @default(cuid())
+  chatbotId      String
+  conversationId String
+  currentNodeId  String
+  completed      Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  chatbot        Chatbot      @relation(fields: [chatbotId], references: [id], onDelete: Cascade)
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model CreditTransaction {
+  id          String                @id @default(cuid())
+  companyId   String
+  type        CreditTransactionType
+  amount      Int                   // positive for recharge/refund, negative for usage
+  balanceAfter Int
+  description String?
+  referenceId String?               @unique // Wompi transaction ID for idempotency
+  createdAt   DateTime              @default(now())
+
+  company     Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+model AiUsageLog {
+  id               String   @id @default(cuid())
+  companyId        String
+  conversationId   String?
+  model            String
+  promptTokens     Int
+  completionTokens Int
+  totalTokens      Int
+  costCop          Int      // cost in COP
+  usedOwnKey       Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model LandingPlan {
+  id          String   @id @default(cuid())
+  slug        String   @unique // STARTER, PRO, SCALE
+  name        String
+  description String
+  price       Int      // monthly price in USD
+  currency    String   @default("USD")
+  features    String[] // list of feature strings
+  isFeatured  Boolean  @default(false)
+  ctaText     String   @default("Empezar ahora")
+  ctaLink     String?  // null = default register link
+  sortOrder   Int      @default(0)
+  active      Boolean  @default(true)
+  showTrialOnRegister Boolean @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  planPricing PlanPricing?
+}
+
+model WompiConfig {
+  id              String   @id @default(cuid())
+  publicKey       String
+  privateKey      String   // encrypted
+  eventsSecret    String   // encrypted
+  integritySecret String   // encrypted
+  isSandbox       Boolean  @default(true)
+  webhookUrl      String?
+  updatedAt       DateTime @updatedAt
+}
+
+// Global Alegra (alegra.com) billing integration — single row, super-admin only.
+// Handles invoicing for the whole application's subscriptions.
+model AlegraConfig {
+  id        String   @id @default(cuid())
+  email     String   // Alegra account email used for Basic auth
+  token     String   // Alegra API token, encrypted
+  active    Boolean  @default(true)
+  // Cached id of the reusable Alegra item ("Suscripción Varylo") used as the
+  // line item on every subscription invoice (Alegra invoices require an item id).
+  subscriptionItemId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PlanPricing {
+  id                String   @id @default(cuid())
+  landingPlanId     String   @unique
+  priceInCents      Int      // COP cents
+  billingPeriodDays Int      @default(30)
+  trialDays         Int      @default(0)
+  useAutoTrm        Boolean  @default(false)
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  landingPlan   LandingPlan    @relation(fields: [landingPlanId], references: [id], onDelete: Cascade)
+  subscriptions Subscription[]
+}
+
+model PaymentSource {
+  id                  String    @id @default(cuid())
+  companyId           String
+  wompiSourceId       String    @unique
+  wompiCustomerEmail  String
+  brand               String?
+  lastFour            String?
+  expiresAt           DateTime?
+  isDefault           Boolean   @default(false)
+  createdAt           DateTime  @default(now())
+
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                 String             @id @default(cuid())
+  companyId          String
+  planPricingId      String
+  paymentSourceId    String
+  status             SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  cancelledAt        DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  planPricing    PlanPricing      @relation(fields: [planPricingId], references: [id])
+  paymentSource  PaymentSource    @relation(fields: [paymentSourceId], references: [id])
+  billingAttempts BillingAttempt[]
+}
+
+model BillingAttempt {
+  id                 String               @id @default(cuid())
+  subscriptionId     String
+  amountInCents      Int
+  currency           String               @default("COP")
+  wompiTransactionId String?
+  status             BillingAttemptStatus  @default(PENDING)
+  errorReason        String?
+  attemptNumber      Int                  @default(1)
+  createdAt          DateTime             @default(now())
+
+  // Alegra invoice emitted for this (approved) attempt.
+  alegraInvoiceId     String?
+  alegraInvoiceNumber String?
+  alegraInvoiceUrl    String?
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+}
+
+model CapturedData {
+  id             String   @id @default(cuid())
+  companyId      String
+  conversationId String
+  contactId      String?
+  fieldName      String   // e.g. "nombre", "cedula", "email"
+  fieldValue     String
+  source         String   @default("chatbot") // "chatbot" | "ai_agent"
+  createdAt      DateTime @default(now())
+
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([companyId])
+  @@index([contactId])
+}
+
+
+model WebhookIntegration {
+  id          String   @id @default(cuid())
+  companyId   String
+  platform    String   // "n8n" | "zapier" | "make" | "custom"
+  name        String   @default("Mi webhook")
+  webhookUrl  String
+  secret      String?  // optional HMAC secret
+  events      String[] @default(["message.received", "conversation.created", "data.captured"])
+  active      Boolean  @default(true)
+  lastUsedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
+model SiteConfig {
+  id              String   @id @default(cuid())
+  faviconUrl      String?
+  footerSections  Json?
+  copyrightText   String?
+  updatedAt       DateTime @updatedAt
+}
+
+// Broadcast enums & models
+
+enum BroadcastStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model ContactList {
+  id          String    @id @default(cuid())
+  companyId   String
+  name        String
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contacts    Contact[]    @relation("ContactListMembers")
+  broadcasts  Broadcast[]
+}
+
+model Broadcast {
+  id                  String          @id @default(cuid())
+  companyId           String
+  contactListId       String
+  templateName        String
+  templateLang        String
+  templateComponents  Json            @default("[]")
+  templateBody        String?
+  status              BroadcastStatus @default(PENDING)
+  totalContacts       Int             @default(0)
+  sentCount           Int             @default(0)
+  failedCount         Int             @default(0)
+  createdById         String
+  startedAt           DateTime?
+  completedAt         DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  company      Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactList  ContactList    @relation(fields: [contactListId], references: [id])
+  createdBy    User           @relation(fields: [createdById], references: [id])
+  logs         BroadcastLog[]
+}
+
+model BroadcastLog {
+  id           String    @id @default(cuid())
+  broadcastId  String
+  contactId    String
+  status       String    @default("PENDING")
+  errorMessage String?
+  sentAt       DateTime?
+  createdAt    DateTime  @default(now())
+
+  broadcast    Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  contact      Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+}
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  companyId   String
+  name        String    // e.g. "Production", "Testing"
+  key         String    @unique // "vk_live_..." prefix + random
+  hashedKey   String    @unique // SHA-256 hash for lookups
+  lastFour    String    // last 4 chars for display
+  scopes      String[]  @default(["contacts:read", "conversations:read", "messages:read"])
+  rateLimit   Int       @default(60) // requests per minute
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  active        Boolean   @default(true)
+  webhookUrl    String?
+  webhookEvents String[]  @default([])
+  webhookSecret String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([hashedKey])
+  @@index([companyId])
+}
+
+model TrustedLogo {
+  id        String   @id @default(cuid())
+  name      String
+  imageUrl  String
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ===== CRM =====
+
+enum DealStatus {
+  OPEN
+  WON
+  LOST
+}
+
+model PipelineStage {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  color       String   @default("#3B82F6")
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deals       Deal[]
+
+  @@index([companyId])
+}
+
+model Deal {
+  id              String     @id @default(cuid())
+  companyId       String
+  stageId         String
+  contactId       String?
+  conversationId  String?
+  assignedToId    String?
+  title           String
+  value           Float      @default(0)
+  currency        String     @default("COP")
+  status          DealStatus @default(OPEN)
+  probability     Int        @default(50) // 0-100
+  expectedCloseAt DateTime?
+  notes           String?    @db.Text
+  customFields    Json?      // { key: value } for custom data
+  closedAt        DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stage          PipelineStage  @relation(fields: [stageId], references: [id])
+  contact        Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  conversation   Conversation?  @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  assignedTo     User?          @relation("DealAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  quotes         Quote[]
+  followUps      FollowUp[]
+
+  @@index([companyId])
+  @@index([stageId])
+  @@index([contactId])
+}
+
+model ProductCategory {
+  id          String    @id @default(cuid())
+  companyId   String
+  name        String
+  description String?
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  products    Product[]
+
+  @@index([companyId])
+}
+
+model Product {
+  id          String    @id @default(cuid())
+  companyId   String
+  categoryId  String?
+  name        String
+  description String?   @db.Text
+  sku         String?
+  price       Float     @default(0)
+  currency    String    @default("COP")
+  stock       Int?
+  imageUrl    String?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  category    ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  quoteItems  QuoteItem[]
+
+  @@index([companyId])
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  VIEWED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+model Quote {
+  id          String      @id @default(cuid())
+  companyId   String
+  dealId      String?
+  contactId   String?
+  number      String      // "COT-001"
+  status      QuoteStatus @default(DRAFT)
+  subtotal    Float       @default(0)
+  tax         Float       @default(0)
+  discount    Float       @default(0)
+  total       Float       @default(0)
+  currency    String      @default("COP")
+  notes       String?     @db.Text
+  validUntil  DateTime?
+  sentAt      DateTime?
+  viewedAt    DateTime?
+  respondedAt DateTime?
+  createdById String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deal        Deal?       @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  contact     Contact?    @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  createdBy   User?       @relation("QuoteCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  items       QuoteItem[]
+
+  @@index([companyId])
+  @@index([dealId])
+}
+
+model QuoteItem {
+  id        String  @id @default(cuid())
+  quoteId   String
+  productId String?
+  name      String
+  quantity  Int     @default(1)
+  unitPrice Float
+  total     Float
+
+  quote     Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+}
+
+model FollowUp {
+  id          String    @id @default(cuid())
+  dealId      String
+  type        String    @default("reminder") // "reminder" | "auto_message"
+  message     String?
+  scheduledAt DateTime
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  deal        Deal      @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@index([dealId])
+  @@index([scheduledAt])
+}
+
+model StatusIncident {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  type        String    // 'MAINTENANCE' | 'INCIDENT'
+  severity    String    // 'INFO' | 'MINOR' | 'MAJOR' | 'CRITICAL'
+  components  String[]  @default([])
+  startsAt    DateTime
+  endsAt      DateTime?
+  resolvedAt  DateTime?
+  showBanner  Boolean   @default(true)
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([resolvedAt])
+  @@index([startsAt])
+}
+
